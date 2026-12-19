@@ -1,0 +1,9 @@
+/data
+/work/
+/.venv/
+/.ruff_cache/
+/catboost_info/
+*.pyc
+__pycache__/
+.DS_Store
+/NEXT_CHAT.md
