@@ -3,8 +3,8 @@
 DAY = 86400
 
 
-def build_candidates(db, day):
-    """Построить запросы, разметку и голоса соседей в рамках одного временного среза."""
+def prepare_queries(db, day):
+    """Построить запросы и разметку в рамках одного временного среза."""
     if not 1 <= day <= 14:
         raise ValueError("Для эксперимента нужны 14 дней истории и сутки разметки")
     cut = -day * DAY
@@ -41,6 +41,15 @@ def build_candidates(db, day):
         "focus",
         """select row_number() over(order by u,anchor)-1 qid,* from (select u,anchor,cat,reg,count(*) goals from truth group by all)""",
     )
+
+
+def build_candidates(db, day):
+    prepare_queries(db, day)
+    cut = -day * DAY
+
+    def make(name, sql):
+        db.execute(f"create temp table {name} as " + sql)
+
     # Для локальной оценки достаточно запросов с целями. В признаках используем только прошлое.
     # Берём историю по всей микрокатегории. Снятая карточка тоже полезна для поиска соседей.
     make(

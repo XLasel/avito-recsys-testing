@@ -7,3 +7,5 @@
 __pycache__/
 .DS_Store
 /NEXT_CHAT.md
+
+/.tmp/
