@@ -8,9 +8,9 @@ from pathlib import Path
 import duckdb
 import numpy as np
 
-from baseline import run
-from candidates import DAY
-from features import collect
+from recsys.research.baseline import run
+from recsys.research.baseline_features import collect
+from recsys.retrieval.candidates import DAY
 
 CUT = -DAY
 
@@ -50,7 +50,9 @@ class CandidateTest(unittest.TestCase):
         future = [(10, i, 0, "first_text_message") for i in [1, 3, 4, 5]]
         future += [(10, 2, DAY, "first_text_message"), (30, 7, 5, "first_text_message")]
         a = self.day(future)
-        b = self.day(future + [(20, 2, 1, "favorite"), (10, 2, 5, "first_text_message")])
+        b = self.day(
+            future + [(20, 2, 1, "favorite"), (10, 2, 5, "first_text_message")]
+        )
         np.testing.assert_array_equal(a["meta"], [[10, 1, 2, 1], [30, 8, 0, 1]])
         np.testing.assert_array_equal(a["ids"], [2, 4])
         np.testing.assert_array_equal(a["y"], [0, 1])

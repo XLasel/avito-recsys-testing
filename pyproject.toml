@@ -1,19 +1,27 @@
 [project]
-name = "avito-recsys-testing"
-version = "0.1.0"
+name = "avito-recsys"
+version = "1.0.0"
+description = "Персональные i2i-рекомендации объявлений Авито"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "catboost>=1.2.8,<2",
-  "duckdb>=1.3,<3",
-  "numpy>=2,<3",
-]
-
-[project.optional-dependencies]
-lab = [
+    "catboost>=1.2.8,<2",
+    "duckdb>=1.3,<3",
     "implicit==0.7.3",
     "numba>=0.62",
+    "numpy>=2,<3",
     "pandas>=2",
     "scipy>=1.13",
     "threadpoolctl>=3",
     "torch>=2.6,<3",
 ]
+
+[project.scripts]
+recsys = "recsys.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "recsys"
+module-root = ""

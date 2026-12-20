@@ -5,8 +5,8 @@ from pathlib import Path
 
 import numpy as np
 
-from metrics import evaluate
-from paired import compare, paired_result, per_query, write_reference
+from recsys.metrics import evaluate
+from recsys.research.paired import compare, paired_result, per_query, write_reference
 
 
 class PairedTest(unittest.TestCase):
@@ -46,7 +46,8 @@ class PairedTest(unittest.TestCase):
             for draw in sampled
         ]
         np.testing.assert_allclose(
-            [result["ci95_low"], result["ci95_high"]], np.quantile(means, [0.025, 0.975])
+            [result["ci95_low"], result["ci95_high"]],
+            np.quantile(means, [0.025, 0.975]),
         )
         self.assertEqual(result, compare(users, before, after, seed=7, draws=101))
 

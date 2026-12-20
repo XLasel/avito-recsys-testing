@@ -1,10 +1,13 @@
 import tempfile
 import unittest
+from contextlib import chdir
 from pathlib import Path
+from unittest.mock import patch
 
 import duckdb
 
-from check_answers import check_answers
+from recsys.inference.checks import check_answers
+from recsys.inference.export import assemble
 
 
 class CheckAnswersTest(unittest.TestCase):
@@ -81,3 +84,56 @@ class CheckAnswersTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "дополнить"):
             check_answers(self.root, self.root)
         check_answers(self.root, self.root, allow_short=True)
+
+    def export_fixture(self, rows):
+        data = self.root / "data"
+        data.mkdir()
+        for path in self.root.glob("*.parquet"):
+            path.rename(data / path.name)
+        predictions = self.root / "work/export/predictions"
+        predictions.mkdir(parents=True)
+        (predictions / "0.csv").write_text(rows, encoding="utf-8")
+
+    def test_inference_writes_separate_files_in_request_order(self):
+        self.export_fixture("c,\nb,-2 3 4\na,3 -2\n")
+        with (
+            chdir(self.root),
+            patch("recsys.inference.index.spans", return_value=[(0, 3)]),
+        ):
+            output = Path("work/predictions")
+            assemble(Path("."), small=False, output_dir=output)
+            self.assertFalse(Path("answer.csv").exists())
+            self.assertFalse(Path("answer_extra.csv").exists())
+            self.assertEqual(
+                (output / "answer_extra.csv").read_bytes(),
+                b"request_id,item_ids\na,3 -2\nb,-2 3 4\nc,\n",
+            )
+            self.assertEqual(
+                (output / "answer.csv").read_bytes(), b"request_id,item_ids\na,3 -2\n"
+            )
+
+    def test_verify_detects_different_extra_file_without_overwrite(self):
+        self.export_fixture("c,\nb,-2 3 4\na,3 -2\n")
+        self.write(extra="a,3 -2\nb,3 -2 4\nc,")
+        path = self.root / "answer_extra.csv"
+        before = path.read_bytes()
+        with (
+            chdir(self.root),
+            patch("recsys.inference.index.spans", return_value=[(0, 3)]),
+            self.assertRaisesRegex(ValueError, "answer_extra.csv"),
+        ):
+            assemble(Path("."), small=False)
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_invalid_predictions_preserve_existing_output(self):
+        self.export_fixture("c,\nb,-2 3 4\na,1 -2\n")
+        self.write()
+        before = {p: p.read_bytes() for p in self.root.glob("*.csv")}
+        with (
+            chdir(self.root),
+            patch("recsys.inference.index.spans", return_value=[(0, 3)]),
+            self.assertRaisesRegex(ValueError, "Недопустимая"),
+        ):
+            assemble(Path("."), small=False, output_dir=Path("."))
+        for path, data in before.items():
+            self.assertEqual(path.read_bytes(), data)

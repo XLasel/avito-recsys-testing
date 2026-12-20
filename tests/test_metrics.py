@@ -3,14 +3,21 @@ import unittest
 
 import numpy as np
 
-from metrics import evaluate
+from recsys.metrics import evaluate
 
 
 class MetricsTest(unittest.TestCase):
     def test_empty_and_unjudged_groups(self):
         for result in (evaluate([], [], [], []), evaluate([1, 0], [0, 0], [0], [1])):
             self.assertEqual(
-                result, {"ndcg10": 0, "recall100": 0, "recall_pool": 0, "oracle10": 0, "hit10": 0}
+                result,
+                {
+                    "ndcg10": 0,
+                    "recall100": 0,
+                    "recall_pool": 0,
+                    "oracle10": 0,
+                    "hit10": 0,
+                },
             )
 
     def test_macro_includes_retrieval_misses_and_skips_empty_targets(self):
@@ -46,6 +53,10 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(result["recall100"], 0.6)
 
     def test_bad_inputs(self):
-        for args in (([2], [1], [1], [0]), ([2], [1], [1, 1], [0, 1]), ([1], [1], [2], [1])):
+        for args in (
+            ([2], [1], [1], [0]),
+            ([2], [1], [1, 1], [0, 1]),
+            ([1], [1], [2], [1]),
+        ):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 evaluate(*args)

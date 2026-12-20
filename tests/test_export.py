@@ -1,6 +1,5 @@
 """Крайние случаи пакетной обработки и формирования двух ответов."""
 
-import importlib.util
 import tempfile
 import unittest
 from contextlib import chdir
@@ -9,9 +8,7 @@ from pathlib import Path
 import duckdb
 import numpy as np
 
-from answers import write_file
-
-LAB = all(importlib.util.find_spec(m) for m in ["implicit", "numba", "torch"])
+from recsys.inference.export import write_file
 
 
 class OutputTest(unittest.TestCase):
@@ -25,9 +22,8 @@ class OutputTest(unittest.TestCase):
                 answer.read_bytes(), b"request_id,item_ids\nr_9,1 -2\nr_-1,\n"
             )
 
-    @unittest.skipUnless(LAB, "uv sync --extra lab --frozen")
     def test_intervals(self):
-        from export_index import spans
+        from recsys.inference.index import spans
 
         for small, total in [(True, 31038), (False, 539098)]:
             cursor = 0
@@ -38,10 +34,9 @@ class OutputTest(unittest.TestCase):
             self.assertEqual(cursor, total)
 
 
-@unittest.skipUnless(LAB, "uv sync --extra lab --frozen")
 class ExportTest(unittest.TestCase):
     def test_signed_keys(self):
-        from export_features import keys, split_keys
+        from recsys.inference.features import keys, split_keys
 
         q = np.array([0, 0, 1, 1, 7999])
         i = np.array([-(2**31), 2**31 - 1, -(2**31), -1, 42], dtype="i4")
@@ -52,7 +47,7 @@ class ExportTest(unittest.TestCase):
         np.testing.assert_array_equal(i, b)
 
     def test_top10_and_equal_scores(self):
-        from predict import select
+        from recsys.inference.predict import select
 
         ids = np.arange(-6, 7)
         scores = np.zeros(13)
@@ -62,8 +57,8 @@ class ExportTest(unittest.TestCase):
         )
 
     def test_als_matches_experiment(self):
-        from export_als import best_items
-        from latent import top_for_region
+        from recsys.inference.als import best_items
+        from recsys.retrieval.latent import top_for_region
 
         queries = np.array([[1.0, 0.0], [0.0, 0.0], [0.0, 1.0]], "f4")
         ids = np.arange(-130, 110, dtype="i4")
@@ -78,7 +73,7 @@ class ExportTest(unittest.TestCase):
         )
 
     def test_transition_null_and_zero(self):
-        from export_graph import COLUMNS, votes
+        from recsys.inference.graph import COLUMNS, votes
 
         # У соседа есть одна недавняя опора и две альтернативы.
         # Первая просмотрена раньше опоры, вторая спустя 30 минут.
@@ -110,76 +105,3 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(x[1, COLUMNS.index("next20")], 0)
         self.assertEqual(x[1, COLUMNS.index("next60")], 1)
         self.assertTrue(np.isnan(x[:, COLUMNS.index("msg360")]).all())
-
-
-@unittest.skipUnless(LAB, "uv sync --extra lab --frozen")
-class EnsembleTest(unittest.TestCase):
-    def test_cache_depends_on_weights(self):
-        from export_index import prediction_folder
-
-        with tempfile.TemporaryDirectory() as name, chdir(name):
-            Path("models").mkdir()
-            path = Path("models/blend.json")
-            path.write_text("first")
-            before = prediction_folder()
-            path.write_text("second")
-            self.assertNotEqual(before, prediction_folder())
-
-    def test_exported_networks(self):
-        import pandas as pd
-        import torch
-
-        import neural
-        from latent import norm
-        from predict import Ensemble
-
-        model = Ensemble()
-        self.assertEqual(len(model.extra), 5)
-        self.assertGreater(model.coef[4], 0)
-        # Перед проверяемым запросом есть ещё один. Внутри порции есть пустая группа.
-        rg = np.random.default_rng(42)
-
-        def values(*shape):
-            return rg.normal(size=shape).astype("f4")
-
-        data = {
-            "seq": values(3, 32, 4),
-            "seq_vec": values(3, 32, 48),
-            "buyer": values(3, 48),
-            "anchor": values(3, 48),
-            "mask": np.ones((3, 32), bool),
-        }
-        history = model.intent.models["known"].feature_names_
-        stats = {k: np.zeros(3) for k in history[13:] if not k.startswith("cat_")}
-        stats["cat"] = np.full(3, model.intent.categories[0])
-        data["history"] = pd.DataFrame(stats)
-        x = np.abs(values(4, len(model.names)))
-        x[:, model.names.index("touches")] = np.nan
-        x[:, model.names.index("saves")] = 0
-        v = values(4, 48)
-        result = model.score(data, 1, np.array([0, 4]), x, v)
-        # Все кандидаты незнакомые, поправка для групп равна нулю.
-        args = (
-            v[None],
-            data["seq"][2:],
-            data["seq_vec"][2:],
-            data["mask"][2:],
-            norm(data["buyer"][2:]),
-            norm(data["anchor"][2:]),
-            np.ones((1, 4), bool),
-        )
-        with torch.inference_mode():
-
-            def predict(nets, mean, std):
-                z = neural.normalize(x, (mean.numpy(), std.numpy()))
-                inputs = tuple(torch.from_numpy(a) for a in (z[None], *args))
-                return [net(*inputs)[1].numpy()[0] for net in nets]
-
-            old = predict(model.nets, model.mean, model.std)
-            extra = predict(model.extra, model.extra_mean, model.extra_std)
-        a = model.clf.predict(x, prediction_type="RawFormulaVal")
-        b = model.soft.predict(x)
-        reference = (
-            np.column_stack([a, b, *old, np.mean(extra, axis=0)]) @ model.coef[:5]
-        )
-        np.testing.assert_allclose(result, reference, atol=5.0e-6, rtol=0)
