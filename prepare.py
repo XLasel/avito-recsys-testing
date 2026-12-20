@@ -11,15 +11,7 @@ from factors import ROOT
 from latent import add_vectors
 
 
-def collect_pool(db, day):
-    cut = -DAY * day
-    for name in ["mine", "focus", "personal", "graph", "extra", "truth"]:
-        db.execute(f"create view {name} as from '{ROOT}/day{day}/{name}.parquet'")
-    db.execute("""create view catalog as select item_id i,microcat_id cat,region_id reg,
-               location_id loc from 'data/catalog.parquet' where region_id is not null""")
-    db.execute(f"""create view past as select item_id i,event_type kind,
-                ({cut}-event_time_offset_us//1000000)::int age
-               from 'data/history.parquet' where event_time_offset_us<{cut * 1000000}""")
+def summarize_history(db):
     db.execute("""
         create temp table summary as
         select qid, max(loc) filter(is_anchor) home, max(since_last) filter(is_anchor) anchor_age,
@@ -37,6 +29,18 @@ def collect_pool(db, day):
             min(since_last) loc_recent,sum(saves) loc_saves,sum(contacted) loc_contacts
         from personal group by qid,loc
     """)
+
+
+def collect_pool(db, day):
+    cut = -DAY * day
+    for name in ["mine", "focus", "personal", "graph", "extra", "truth"]:
+        db.execute(f"create view {name} as from '{ROOT}/day{day}/{name}.parquet'")
+    db.execute("""create view catalog as select item_id i,microcat_id cat,region_id reg,
+               location_id loc from 'data/catalog.parquet' where region_id is not null""")
+    db.execute(f"""create view past as select item_id i,event_type kind,
+                ({cut}-event_time_offset_us//1000000)::int age
+               from 'data/history.parquet' where event_time_offset_us<{cut * 1000000}""")
+    summarize_history(db)
     # Свежие и популярные объявления, в том числе для запросов без соседей.
     db.execute("""
         create temp table trends as
