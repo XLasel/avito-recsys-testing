@@ -1,0 +1,167 @@
+{
+  "metric": "NDCG@10",
+  "baseline": "Weighted raw scores",
+  "ndcg10": "Weighted per-model softmax within each query",
+  "weights": {
+    "logloss": 0.16,
+    "query_softmax": 0.24,
+    "choice": 0.3,
+    "choice_gru": 0.3
+  },
+  "aggregation": "Mean per query, day 1 is the most recent. All dates were used during development.",
+  "interval": "Paired buyer bootstrap for the difference, 2000 draws, no adjustment for multiple comparisons or time drift.",
+  "daily": {
+    "10": {
+      "queries": 5925,
+      "buyers": 5125,
+      "baseline": 0.21022280306424748,
+      "ndcg10": 0.21026560752996598,
+      "delta": 4.2804465718484684e-05,
+      "query_softmax": 0.20461792595071537,
+      "two_catboost": 0.20688726960700574
+    },
+    "9": {
+      "queries": 6153,
+      "buyers": 5239,
+      "baseline": 0.20801540894531262,
+      "ndcg10": 0.20853058526630763,
+      "delta": 0.0005151763209950041,
+      "query_softmax": 0.20411673572139405,
+      "two_catboost": 0.20405315119657316
+    },
+    "8": {
+      "queries": 6070,
+      "buyers": 5238,
+      "baseline": 0.2030660212799122,
+      "ndcg10": 0.20330220036628746,
+      "delta": 0.0002361790863752955,
+      "query_softmax": 0.19806690299929483,
+      "two_catboost": 0.19906513418931032
+    },
+    "7": {
+      "queries": 6445,
+      "buyers": 5582,
+      "baseline": 0.20850889233573228,
+      "ndcg10": 0.20867618304606922,
+      "delta": 0.000167290710336916,
+      "query_softmax": 0.2044250994682749,
+      "two_catboost": 0.20371773765690457
+    },
+    "6": {
+      "queries": 7142,
+      "buyers": 6038,
+      "baseline": 0.20021801170943665,
+      "ndcg10": 0.20060265038935346,
+      "delta": 0.0003846386799168097,
+      "query_softmax": 0.19535177016672892,
+      "two_catboost": 0.19532301278137648
+    },
+    "5": {
+      "queries": 7567,
+      "buyers": 6392,
+      "baseline": 0.20640448801885575,
+      "ndcg10": 0.20636731069654982,
+      "delta": -3.7177322305986126e-05,
+      "query_softmax": 0.19993960494004256,
+      "two_catboost": 0.2019062002999995
+    },
+    "4": {
+      "queries": 7523,
+      "buyers": 6306,
+      "baseline": 0.20276878176510224,
+      "ndcg10": 0.20376121515329684,
+      "delta": 0.0009924333881945863,
+      "query_softmax": 0.19685542475273377,
+      "two_catboost": 0.1984915093691673
+    },
+    "3": {
+      "queries": 8351,
+      "buyers": 6864,
+      "baseline": 0.1924797994156397,
+      "ndcg10": 0.1926125625209015,
+      "delta": 0.00013276310526179582,
+      "query_softmax": 0.1855648682191622,
+      "two_catboost": 0.186004817263465
+    },
+    "2": {
+      "queries": 8965,
+      "buyers": 7223,
+      "baseline": 0.19075643437108353,
+      "ndcg10": 0.19069996657963198,
+      "delta": -5.6467791451566204e-05,
+      "query_softmax": 0.183837848186877,
+      "two_catboost": 0.18446565745898552
+    },
+    "1": {
+      "queries": 9706,
+      "buyers": 7708,
+      "baseline": 0.18581679000974013,
+      "ndcg10": 0.18589575416268006,
+      "delta": 7.896415293991953e-05,
+      "query_softmax": 0.1783231777362999,
+      "two_catboost": 0.18124348896693998
+    }
+  },
+  "recent": {
+    "queries": 34545,
+    "buyers": 21919,
+    "baseline": 0.19240114482877904,
+    "ndcg10": 0.19265689742364084,
+    "delta": 0.0002557525948617947,
+    "query_softmax": 0.1855407916345902,
+    "two_catboost": 0.18698688021376078,
+    "days": [
+      4,
+      3,
+      2,
+      1
+    ],
+    "days_up": 3,
+    "ci95_low": -7.454569743859695e-05,
+    "ci95_high": 0.000579417769157187
+  },
+  "earlier": {
+    "queries": 39302,
+    "buyers": 25747,
+    "baseline": 0.20593759300128528,
+    "ndcg10": 0.20615134957089906,
+    "delta": 0.00021375656961376537,
+    "query_softmax": 0.2009114723561793,
+    "two_catboost": 0.20165522035561992,
+    "days": [
+      10,
+      9,
+      8,
+      7,
+      6,
+      5
+    ],
+    "days_up": 5,
+    "ci95_low": -9.000203491431383e-05,
+    "ci95_high": 0.0005218839412142201
+  },
+  "pooled": {
+    "queries": 73847,
+    "buyers": 42631,
+    "baseline": 0.19960535740445365,
+    "ndcg10": 0.19983875935833748,
+    "delta": 0.00023340195388385317,
+    "query_softmax": 0.19372119833655363,
+    "two_catboost": 0.1947934952997541,
+    "days": [
+      10,
+      9,
+      8,
+      7,
+      6,
+      5,
+      4,
+      3,
+      2,
+      1
+    ],
+    "days_up": 8,
+    "ci95_low": 7.539170736114402e-06,
+    "ci95_high": 0.0004474158691513991
+  }
+}

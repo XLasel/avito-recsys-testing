@@ -6,6 +6,7 @@ import json
 import numpy as np
 
 from recsys.metrics import evaluate
+from recsys.ranking.blend import blend
 from recsys.ranking.trees import Data, folder
 from recsys.research.paired import compare, key_digest, per_query
 
@@ -52,7 +53,16 @@ def summarize(days, test, weight=0.6, gru=False):
         combined = 0.5 * (choice + recurrent)
     else:
         combined = choice
-    final = (1 - weight) * mix + weight * combined
+    linear = (1 - weight) * mix + weight * combined
+    final = linear
+    if gru and weight == 0.6:
+        final = blend(
+            np.load(out / "clf.npy"),
+            np.load(out / "soft.npy"),
+            choice,
+            recurrent,
+            data.sizes,
+        )
     np.save(out / "final.npy", final)
     report = {
         "train": days,
@@ -96,8 +106,13 @@ def summarize(days, test, weight=0.6, gru=False):
         without = (1 - weight) * mix + weight * choice
         report["metrics"]["without_gru"] = data.metrics(without)
         report["vs_without_gru"] = paired(
-            data.meta, data.y, without, data.meta, data.y, final
+            data.meta, data.y, without, data.meta, data.y, linear
         )
+        report["metrics"]["linear"] = data.metrics(linear)
+        if weight == 0.6:
+            report["vs_linear"] = paired(
+                data.meta, data.y, linear, data.meta, data.y, final
+            )
     report["vs_base"] = paired(old, y_old, scores, data.meta, data.y, final)
     report["vs_mix"] = paired(data.meta, data.y, mix, data.meta, data.y, final)
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")

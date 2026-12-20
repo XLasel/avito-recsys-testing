@@ -12,6 +12,7 @@ from numba import set_num_threads
 
 from recsys.inference.features import block, catalog, matrix
 from recsys.inference.index import ROOT, connect, spans
+from recsys.ranking.blend import blend
 from recsys.ranking.neural import Choice
 from recsys.retrieval.latent import norm
 
@@ -54,8 +55,8 @@ class Ensemble:
             inputs, prediction_type="RawFormulaVal", thread_count=4
         ).astype("f4")
         b = self.soft.predict(inputs, thread_count=4).astype("f4")
-        tree = 0.4 * a + 0.6 * b
-        choice = np.empty_like(tree)
+        choice = np.empty_like(a)
+        recurrent = np.empty_like(a)
         offsets = sizes.cumsum() - sizes
         order = np.argsort(sizes, kind="stable")
         order = order[sizes[order] > 0]
@@ -82,8 +83,9 @@ class Ensemble:
             )
             net1 = self.nets[0](*args)[1]
             net2 = self.nets[1](*args)[1]
-            choice[ix[ok]] = (0.5 * (net1 + net2)).numpy()[ok]
-        score = 0.4 * tree + 0.6 * choice
+            choice[ix[ok]] = net1.numpy()[ok]
+            recurrent[ix[ok]] = net2.numpy()[ok]
+        score = blend(a, b, choice, recurrent, sizes)
         if not np.all(np.isfinite(score)):
             raise ValueError("Некорректная оценка модели")
         return score
