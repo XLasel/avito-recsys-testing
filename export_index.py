@@ -1,6 +1,7 @@
 """Индексы для пакетного расчёта на момент 0. Все входы читаются из data/."""
 
 import argparse
+import hashlib
 import time
 from pathlib import Path
 
@@ -12,6 +13,16 @@ from latent import recent
 
 ROOT = Path("work/export")
 SIZE = 8000
+
+
+def prediction_folder(root=Path(".")):
+    # При смене весов нельзя дозаполнять папку со старыми рекомендациями.
+    digest = hashlib.sha256()
+    for path in sorted(Path("models").iterdir()):
+        if path.suffix in (".pt", ".cbm", ".json"):
+            digest.update(path.name.encode())
+            digest.update(path.read_bytes())
+    return root / ROOT / "predictions" / digest.hexdigest()[:16]
 
 
 def connect():
@@ -137,6 +148,16 @@ def spans(small_only=False):
             break
 
 
+def save_profile(db, path):
+    from intent import profile
+
+    frame = profile(db)
+    frame.insert(0, "qid", np.arange(len(frame), dtype="i4"))
+    db.register("profiles", frame)
+    db.execute(f"copy profiles to '{path}/intent.parquet' (format parquet)")
+    db.unregister("profiles")
+
+
 def profiles(db, small_only=False):
     # Запросы отсортированы по покупателям. Границы блока помогают читать только нужную историю.
     db.execute(
@@ -154,6 +175,7 @@ def profiles(db, small_only=False):
             f"create temp view log as select * from buyers where u between {start} and {end}"
         )
         history(db, 0)
+        save_profile(db, path)
         ids, seq, mask = recent(db, hi - lo)
         np.savez(path / "events.npz", ids=ids, seq=seq, mask=mask)
         for t in ["focus", "personal", "seeds"]:

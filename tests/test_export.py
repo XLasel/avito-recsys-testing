@@ -110,3 +110,76 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(x[1, COLUMNS.index("next20")], 0)
         self.assertEqual(x[1, COLUMNS.index("next60")], 1)
         self.assertTrue(np.isnan(x[:, COLUMNS.index("msg360")]).all())
+
+
+@unittest.skipUnless(LAB, "uv sync --extra lab --frozen")
+class EnsembleTest(unittest.TestCase):
+    def test_cache_depends_on_weights(self):
+        from export_index import prediction_folder
+
+        with tempfile.TemporaryDirectory() as name, chdir(name):
+            Path("models").mkdir()
+            path = Path("models/blend.json")
+            path.write_text("first")
+            before = prediction_folder()
+            path.write_text("second")
+            self.assertNotEqual(before, prediction_folder())
+
+    def test_exported_networks(self):
+        import pandas as pd
+        import torch
+
+        import neural
+        from latent import norm
+        from predict import Ensemble
+
+        model = Ensemble()
+        self.assertEqual(len(model.extra), 5)
+        self.assertGreater(model.coef[4], 0)
+        # Перед проверяемым запросом есть ещё один. Внутри порции есть пустая группа.
+        rg = np.random.default_rng(42)
+
+        def values(*shape):
+            return rg.normal(size=shape).astype("f4")
+
+        data = {
+            "seq": values(3, 32, 4),
+            "seq_vec": values(3, 32, 48),
+            "buyer": values(3, 48),
+            "anchor": values(3, 48),
+            "mask": np.ones((3, 32), bool),
+        }
+        history = model.intent.models["known"].feature_names_
+        stats = {k: np.zeros(3) for k in history[13:] if not k.startswith("cat_")}
+        stats["cat"] = np.full(3, model.intent.categories[0])
+        data["history"] = pd.DataFrame(stats)
+        x = np.abs(values(4, len(model.names)))
+        x[:, model.names.index("touches")] = np.nan
+        x[:, model.names.index("saves")] = 0
+        v = values(4, 48)
+        result = model.score(data, 1, np.array([0, 4]), x, v)
+        # Все кандидаты незнакомые, поправка для групп равна нулю.
+        args = (
+            v[None],
+            data["seq"][2:],
+            data["seq_vec"][2:],
+            data["mask"][2:],
+            norm(data["buyer"][2:]),
+            norm(data["anchor"][2:]),
+            np.ones((1, 4), bool),
+        )
+        with torch.inference_mode():
+
+            def predict(nets, mean, std):
+                z = neural.normalize(x, (mean.numpy(), std.numpy()))
+                inputs = tuple(torch.from_numpy(a) for a in (z[None], *args))
+                return [net(*inputs)[1].numpy()[0] for net in nets]
+
+            old = predict(model.nets, model.mean, model.std)
+            extra = predict(model.extra, model.extra_mean, model.extra_std)
+        a = model.clf.predict(x, prediction_type="RawFormulaVal")
+        b = model.soft.predict(x)
+        reference = (
+            np.column_stack([a, b, *old, np.mean(extra, axis=0)]) @ model.coef[:5]
+        )
+        np.testing.assert_allclose(result, reference, atol=5.0e-6, rtol=0)

@@ -16,11 +16,12 @@ BASE = Path(__file__).resolve().parent
 
 
 def collect(scratch, small):
-    from export_index import spans
+    from export_index import prediction_folder, spans
 
     predictions = {}
+    folder = prediction_folder(scratch)
     for lo, hi in spans(small):
-        path = scratch / "work/export/predictions" / f"{lo}.csv"
+        path = folder / f"{lo}.csv"
         with path.open(encoding="utf-8") as f:
             for row in f:
                 req, ids = row.rstrip("\n").split(",")

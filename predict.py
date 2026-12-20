@@ -10,8 +10,11 @@ import torch
 from catboost import CatBoostClassifier, CatBoostRanker
 from numba import set_num_threads
 
+import blend
+import gru
 from export_features import block, catalog, matrix
-from export_index import ROOT, connect, spans
+from export_index import ROOT, connect, prediction_folder, spans
+from intent import Intent
 from latent import norm
 from neural import Choice
 
@@ -28,21 +31,24 @@ class Ensemble:
         if self.names != self.soft.feature_names_:
             raise ValueError("Разные признаки двух CatBoost")
         self.nets = []
-        for name, gru in [("net42", False), ("netgru42", True)]:
+        for name, recurrent in [("net42", False), ("netgru42", True)]:
             weights = torch.load(
                 MODELS / f"{name}.pt", weights_only=True, map_location="cpu"
             )
             if weights["names"] != self.names:
                 raise ValueError("Разные признаки CatBoost и нейросети")
-            net = Choice(self.names, gru)
+            net = Choice(self.names, recurrent)
             net.load_state_dict(weights["weights"])
             self.nets.append(net.eval())
-            if gru and (
+            if recurrent and (
                 not torch.equal(self.mean, weights["mean"])
                 or not torch.equal(self.std, weights["std"])
             ):
                 raise ValueError("Разная нормировка обучающих данных")
             self.mean, self.std = weights["mean"], weights["std"]
+        self.extra, self.extra_mean, self.extra_std = gru.load(MODELS, self.names)
+        self.intent = Intent(MODELS)
+        self.coef = blend.load(MODELS)
 
     @torch.inference_mode()
     def score(self, data, start, sizes, x, vectors):
@@ -52,8 +58,9 @@ class Ensemble:
             "f4"
         )
         b = self.soft.predict(x, thread_count=4).astype("f4")
-        tree = 0.4 * a + 0.6 * b
-        choice = np.empty_like(tree)
+        choice = np.empty_like(a)
+        recurrent = np.empty_like(a)
+        five = np.empty_like(a)
         offsets = sizes.cumsum() - sizes
         order = np.argsort(sizes, kind="stable")
         order = order[sizes[order] > 0]
@@ -65,10 +72,8 @@ class Ensemble:
             ix = offsets[take, None] + np.where(ok, k, 0)
             raw = torch.from_numpy(x[ix])
             z = raw.sign() * torch.log1p(100 * raw.abs())
-            z = ((z - self.mean) / self.std).clamp_(-5, 5)
-            features = torch.cat([torch.nan_to_num(z), raw.isnan()], dim=2)
+            missing = raw.isnan()
             args = (
-                features,
                 torch.from_numpy(vectors[ix]).float(),
                 torch.from_numpy(data["seq"][q]),
                 torch.from_numpy(data["seq_vec"][q]),
@@ -77,10 +82,21 @@ class Ensemble:
                 torch.from_numpy(norm(data["anchor"][q])),
                 torch.from_numpy(ok),
             )
-            net1 = self.nets[0](*args)[1]
-            net2 = self.nets[1](*args)[1]
-            choice[ix[ok]] = (0.5 * (net1 + net2)).numpy()[ok]
-        score = 0.4 * tree + 0.6 * choice
+            # У первых сетей три дня обучения, у остальных четыре.
+            # Поэтому одну и ту же матрицу нормируем двумя способами.
+            original = ((z - self.mean) / self.std).clamp_(-5, 5)
+            features = torch.cat([torch.nan_to_num(original), missing], dim=2)
+            rows = ix[ok]
+            choice[rows] = self.nets[0](features, *args)[1].numpy()[ok]
+            recurrent[rows] = self.nets[1](features, *args)[1].numpy()[ok]
+            extra = ((z - self.extra_mean) / self.extra_std).clamp_(-5, 5)
+            features = torch.cat([torch.nan_to_num(extra), missing], dim=2)
+            logits = [net(features, *args)[1].numpy() for net in self.extra]
+            five[rows] = np.mean(logits, axis=0, dtype=np.float64)[ok]
+        base = blend.base_score(a, b, choice, recurrent)
+        history = data["history"].iloc[start : start + len(sizes)]
+        change = self.intent.offset(history, sizes, x, self.names, base)
+        score = blend.features(a, b, choice, recurrent, five, change) @ self.coef
         if not np.all(np.isfinite(score)):
             raise ValueError("Некорректная оценка модели")
         return score
@@ -149,7 +165,9 @@ def rank_block(db, cat, model, lo, hi, out):
     print(lo, hi, pairs, round(ft, 2), round(rt, 2), time.strftime("%T"), flush=True)
 
 
-def predict(small_only=False, resume=False, out=ROOT / "predictions"):
+def predict(small_only=False, resume=False, out=None):
+    if out is None:
+        out = prediction_folder()
     torch.set_num_threads(4)
     set_num_threads(4)
     out.mkdir(parents=True, exist_ok=True)
@@ -167,6 +185,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--small-only", action="store_true")
     parser.add_argument("--resume", action="store_true")
-    parser.add_argument("--out", type=Path, default=ROOT / "predictions")
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     predict(args.small_only, args.resume, args.out)

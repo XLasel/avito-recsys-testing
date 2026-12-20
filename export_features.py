@@ -71,6 +71,11 @@ def block(db, lo, hi):
     data["summary"] = db.execute(
         "select * exclude(qid,home) from summary order by qid"
     ).fetchdf()
+    data["history"] = db.execute(
+        f"select * from '{path}/intent.parquet' order by qid"
+    ).fetchdf()
+    if not np.array_equal(data["history"].pop("qid"), np.arange(hi - lo)):
+        raise ValueError("Порядок профилей расходится с запросами")
     if len(data["summary"]) != hi - lo:
         raise ValueError("Нет истории для опоры")
     db.execute(
